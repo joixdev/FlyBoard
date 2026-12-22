@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Моя доска · FlyBoard</title>
+  <link rel="icon" href="plane.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="render.js"></script><script defer src="board.js"></script>
+</head>
+<body>
+  <canvas id="board" aria-label="Бесконечная доска" tabindex="0"></canvas>
+  <textarea id="editor" spellcheck="true" aria-label="Текст объекта" hidden></textarea>
+  <div id="ui">
+    <header class="panel">
+      <div class="brand"><img src="plane.svg" alt="" width="32" height="32"><span>FlyBoard</span></div>
+      <i></i>
+      <button id="title" data-action="menu" aria-label="Меню доски"><span>Моя доска</span><b data-icon="down"></b></button>
+      <div id="status" data-icon="saved" title="Сохранено в этом браузере"></div>
+    </header>
+    <div id="actions" class="panel">
+      <button data-action="search" data-icon="search" aria-label="Поиск по доске" data-key="Ctrl F"></button>
+      <i></i>
+      <button data-action="present" aria-label="Презентация" class="wide"><b data-icon="play"></b><span>Презентация</span></button>
+      <button class="primary wide" data-action="export" aria-label="Экспорт"><b data-icon="download"></b><span>Экспорт</span></button>
+    </div>
+    <nav id="tools" class="panel" aria-label="Инструменты"></nav>
+    <div id="past" class="panel">
+      <button id="undo" data-action="undo" data-icon="undo" aria-label="Отменить" data-key="Ctrl Z" disabled></button>
+      <button id="redo" data-action="redo" data-icon="redo" aria-label="Повторить" data-key="Ctrl Y" disabled></button>
+    </div>
+    <div id="view" class="panel">
+      <button data-action="layers" data-icon="layers" aria-label="Слои и фреймы"></button>
+      <button data-action="grid" data-icon="grid" aria-label="Сетка и фон"></button>
+      <i></i>
+      <button data-action="minus" data-icon="minus" aria-label="Уменьшить"></button>
+      <button data-action="zoom" id="percent" aria-label="Масштаб">100%</button>
+      <button data-action="plus" data-icon="plus" aria-label="Увеличить"></button>
+      <i></i>
+      <button data-action="fit" data-icon="fit" aria-label="Показать всё" data-key="Shift 1"></button>
+      <button data-action="fullscreen" data-icon="fullscreen" aria-label="На весь экран"></button>
+    </div>
+    <aside id="format" class="panel" hidden></aside>
+    <canvas id="map" width="384" height="240" hidden aria-label="Мини-карта"></canvas>
+    <section id="popup" class="panel" hidden></section>
+  </div>
+  <div class="panel" id="slides" hidden>
+    <button data-action="prev" data-icon="left" aria-label="Предыдущий кадр"></button>
+    <span id="counter"></span>
+    <button data-action="next" data-icon="right" aria-label="Следующий кадр"></button>
+    <i></i><button data-action="exit" data-icon="close" aria-label="Завершить показ" data-key="Esc"></button>
+  </div>
+  <div id="tip" hidden></div>
+  <div id="notice" role="status" hidden></div>
+  <input type="file" id="media" accept="image/*" multiple hidden>
+  <input type="file" id="project" accept=".json,application/json" hidden>
+</body>
+</html>
+
