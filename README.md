@@ -4,17 +4,6 @@
 
 **An open-source collaborative whiteboard designed for learning, revision, and visual thinking — built as a Russian alternative to Miro.**
 
-<br />
-
-![License](https://shields.io)
-![Status](https://shields.io)
-![Open Source](https://shields.io)
-![PRs](https://shields.io)
-
-<br />
-
-`[ DEMO ]` · `[ DOCUMENTATION ]` · `[ REPORT BUG ]` · `[ REQUEST FEATURE ]`
-
 </div>
 
 ---
@@ -24,13 +13,8 @@
 **FlyBoard** is a distraction-free digital whiteboard created to make studying, structured revision, and collaborative sessions intuitive and accessible. Built as an open project, it serves as an independent Russian alternative to Miro with full control over your boards and data.
 
 ```text
-+-------------------------------------------------------------------+
+<img width="1920" height="947" alt="image" src="https://github.com/user-attachments/assets/8ce9bf5e-7117-4726-9690-027416de7322" />
 
-|                                                                   |
-|                  [ SCREENSHOT / PREVIEW PLACEHOLDER ]             |
-|                     assets/preview-monochrome.png                 |
-|                                                                   |
-+-------------------------------------------------------------------+
 ```
 
 > **Note:** Replace the ASCII block above with `![FlyBoard Preview](assets/preview.png)` once you add a screenshot or GIF of the interface.
