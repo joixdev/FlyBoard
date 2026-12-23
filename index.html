@@ -2,12 +2,16 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; frame-src 'none'; object-src 'none'; img-src 'self' data: blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>Моя доска · FlyBoard</title>
   <link rel="icon" href="plane.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script defer src="icons.js"></script>
-  <script defer src="render.js"></script><script defer src="board.js"></script>
+  <script defer src="render.js"></script>
+  <script defer src="library.js"></script>
+  <script defer src="board.js"></script>
+  <script defer src="import.js"></script>
 </head>
 <body>
   <canvas id="board" aria-label="Бесконечная доска" tabindex="0"></canvas>
@@ -16,6 +20,7 @@
     <header class="panel">
       <div class="brand"><img src="plane.svg" alt="" width="32" height="32"><span>FlyBoard</span></div>
       <i></i>
+      <button id="boardsButton" data-icon="boards" data-action="boards" aria-label="Мои доски"></button>
       <button id="title" data-action="menu" aria-label="Меню доски"><span>Моя доска</span><b data-icon="down"></b></button>
       <div id="status" data-icon="saved" title="Сохранено в этом браузере"></div>
     </header>
@@ -51,10 +56,11 @@
     <button data-action="next" data-icon="right" aria-label="Следующий кадр"></button>
     <i></i><button data-action="exit" data-icon="close" aria-label="Завершить показ" data-key="Esc"></button>
   </div>
+  <dialog id="library" aria-labelledby="libraryTitle"></dialog>
+  <dialog id="transfer" aria-labelledby="transferTitle"></dialog>
   <div id="tip" hidden></div>
   <div id="notice" role="status" hidden></div>
   <input type="file" id="media" accept="image/*" multiple hidden>
   <input type="file" id="project" accept=".json,application/json" hidden>
 </body>
 </html>
-

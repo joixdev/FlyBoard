@@ -18,7 +18,7 @@ let title='Моя доска',tool='select',kind='rect',connector='arrow',ratio=
 let space=false,clip=[],pasteCount=0,menuName='',anchor=null,toastTimer,tipTimer,db,ready=false
 const touches=new Map(),historyBack=[],historyNext=[]
 let previous=[],pinch=null
-const model=()=>({version:1,title,objects,grid,paper,snap,view,mini})
+const model=()=>({version:1,title,objects,grid,paper,snap,view:presenting?.old||view,mini})
 function toast(s){
   clearTimeout(toastTimer);$('notice').textContent=s;$('notice').hidden=false
   toastTimer=setTimeout(()=>$('notice').hidden=true,2900)
@@ -30,16 +30,11 @@ function status(ok){
   if(!ok)toast($('status').title)
 }
 function save(){
-  if(!ready)return
-  try{
-    if(!db){localStorage.setItem('flyboard',JSON.stringify(model()));status(true);return}
-    const tx=db.transaction('boards','readwrite')
-    tx.objectStore('boards').put(model(),'main')
-    tx.oncomplete=()=>status(true);tx.onabort=()=>status(false)
-  }catch{status(false)}
+  if(!ready||gesture||editing)return
+  return persistCurrent()
 }
 let saveTimer
-function schedule(){clearTimeout(saveTimer);saveTimer=setTimeout(save,300)}
+function schedule(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=null;save()},300)}
 function rename(value){
   title=value.trim().slice(0,100)||'Моя доска'
   $('title').firstElementChild.textContent=title
@@ -49,45 +44,29 @@ function loadModel(m){
   if(m.version!==1||!Array.isArray(m.objects)||!m.objects.every(valid))throw Error('Формат доски не поддерживается')
   objects=m.objects;grid=['squares','dots','off'].includes(m.grid)?m.grid:'squares'
   paper=typeof m.paper==='string'?m.paper:'#fafbfe';snap=!!m.snap;mini=!!m.mini;$('map').hidden=!mini
-  if(m.view&&[m.view.x,m.view.y,m.view.z].every(Number.isFinite)&&m.view.z>0)view=m.view
+  if(m.view&&[m.view.x,m.view.y,m.view.z].every(Number.isFinite)&&m.view.z>0)view={x:m.view.x,y:m.view.y,z:clamp(m.view.z,.005,8)}
   rename(String(m.title||''));selection.clear()
 }
 function valid(o){
-  if(!o||typeof o.id!=='string'||!['shape','note','text','image','frame','mind','pen','marker','arrow','card','comment','table','emoji'].includes(o.type))return false
+  if(!o||typeof o.id!=='string'||!o.id||o.id.length>200||!['shape','note','text','image','frame','mind','pen','marker','arrow','card','comment','table','emoji'].includes(o.type))return false
   if(![o.x,o.y,o.w,o.h].every(n=>Number.isFinite(n)&&Math.abs(n)<1e10)||o.w<0||o.h<0)return false
   if(typeof o.text!=='string'||!Number.isFinite(o.size)||o.size<1||o.size>600)return false
   if(isPath(o)&&(!Array.isArray(o.points)||o.points.length<2||!o.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))))return false
-  if(o.type==='image'&&!/^data:image\//.test(o.src))return false
+  if(o.type==='image'&&(typeof o.src!=='string'||!/^data:image\//.test(o.src)))return false
+  if(o.type==='arrow'&&o.points.length!==2)return false
+  if(o.attach!=null&&(!Array.isArray(o.attach)||o.attach.length!==2||o.attach.some(a=>a!=null&&(typeof a.id!=='string'||![0,1,2,3].includes(a.side)))))return false
+  if([o.fill,o.stroke,o.color].some(c=>typeof c!=='string'||!CSS.supports('color',c)))return false
+  if(!Number.isFinite(o.width)||o.width<=0||o.width>1000)return false
+  if(o.kind!=null&&typeof o.kind!=='string')return false
   if(o.type==='table'&&(!Number.isInteger(o.rows)||!Number.isInteger(o.cols)||o.cols<1||o.rows<1||!Array.isArray(o.cells)||o.cells.length!==o.rows*o.cols||o.cells.some(v=>typeof v!=='string')))return false
   return true
-}
-async function restore(){
-  let data
-  try{
-    db=await new Promise((resolve,reject)=>{
-      const req=indexedDB.open('FlyBoard',1)
-      req.onupgradeneeded=()=>req.result.createObjectStore('boards')
-      req.onsuccess=()=>resolve(req.result);req.onerror=reject
-    })
-    data=await new Promise((resolve,reject)=>{
-      const req=db.transaction('boards').objectStore('boards').get('main')
-      req.onsuccess=()=>resolve(req.result);req.onerror=reject
-    })
-  }catch{
-    db=null
-    try{data=JSON.parse(localStorage.getItem('flyboard'))}catch{status(false)}
-  }
-  if(data){
-    try{loadModel(data)}catch{status(false);return}
-  }
-  previous=structuredClone(objects);ready=true;sync()
 }
 function sync(){
   $('undo').disabled=!historyBack.length;$('redo').disabled=!historyNext.length
   updateTools();refreshFormat();draw()
 }
 function commit(){
-  historyBack.push(previous)
+  historyBack.push({objects:previous})
   if(historyBack.length>80)historyBack.shift()
   historyNext.length=0;previous=structuredClone(objects)
   sync();save()
@@ -95,7 +74,10 @@ function commit(){
 function travel(back){
   const [from,to]=back?[historyBack,historyNext]:[historyNext,historyBack]
   if(!from.length)return
-  to.push(previous);previous=from.pop();objects=structuredClone(previous)
+  const entry=from.pop()
+  to.push({objects:previous,settings:entry.settings?boardSettings():null})
+  previous=entry.objects;objects=structuredClone(previous)
+  if(entry.settings)loadModel({...entry.settings,objects})
   selection.clear();sync();save()
 }
 function zoom(z,p=mid()){
@@ -158,7 +140,15 @@ function remove(){
   }
   objects=objects.filter(o=>!gone.includes(o));selection.clear();commit()
 }
-function copy(){clip=structuredClone(expanded(selected()));pasteCount=0}
+function copy(){
+  const list=expanded(selected())
+  clip=structuredClone(list);pasteCount=0
+  clip.forEach((o,i)=>{
+    if(o.type!=='arrow')return
+    pathTo(o,points(list[i]))
+    if(o.attach)o.attach=o.attach.map(a=>a&&list.includes(byId(a.id))?a:null)
+  })
+}
 function paste(){
   if(!clip.length)return
   const list=structuredClone(clip),ids=new Map(),d=++pasteCount*24/view.z
@@ -211,12 +201,14 @@ function finishEdit(cancel=false){
   const {o,index,created,initial}=editing
   const value=cancel?initial:editor.value
   editing=null;editor.hidden=true
+  if(o.type==='text')o.h=layout(ctx,o,value).total+3
   if(o.type==='table')o.cells[index]=value
   else o.text=value
   if((created&&cancel)||(o.type==='text'||o.type==='comment')&&!value.trim()){
     objects=objects.filter(a=>a!==o);selection.clear()
   }
-  if(created||value!==initial||!objects.includes(o))commit()
+  if(created&&!objects.includes(o))sync()
+  else if(created||value!==initial||!objects.includes(o))commit()
   else sync()
 }
 editor.oninput=draw
@@ -224,7 +216,7 @@ editor.onblur=()=>finishEdit()
 editor.onkeydown=e=>{
   e.stopPropagation()
   const {o,index}=editing
-  if(e.key==='Escape'){e.preventDefault();finishEdit(true)}
+  if(e.key==='Escape'){e.preventDefault();finishEdit(true);return}
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey||!e.shiftKey&&['frame','mind','table','note','comment','card','shape'].includes(o.type))){
     e.preventDefault();finishEdit()
   }
@@ -436,7 +428,7 @@ board.onpointerup=e=>{
     schedule()
     if(!g.moved&&g.right)contextMenu(pos(e))
   }else if(g.mode==='marquee'||g.mode==='lasso'){
-    const a=objects.filter(o=>!o.locked&&(g.mode==='lasso'?inLasso(center(bounds([o])),g.ps):inside(center(bounds([o])),box(g.start,g.end))))
+    const a=objects.filter(o=>g.moved&&!o.locked&&(g.mode==='lasso'?inLasso(center(bounds([o])),g.ps):inside(center(bounds([o])),box(g.start,g.end))))
     select([...g.prior||[],...a])
   }else if(g.mode==='figure'){
     if(g.tool==='arrow'){
@@ -456,6 +448,9 @@ board.onpointerup=e=>{
 function cancelGesture(){
   if(gesture&&gesture.mode!=='pan')objects=structuredClone(previous)
   gesture=null;hover=null;updateTools();draw()
+}
+board.onlostpointercapture=e=>{
+  if(gesture?.pointer===e.pointerId)cancelGesture()
 }
 board.onpointercancel=e=>{touches.delete(e.pointerId);pinch=null;cancelGesture()}
 board.oncontextmenu=e=>e.preventDefault()
@@ -511,7 +506,7 @@ function toolClick(t,b){
   if(t==='image'){$('media').click();return}
   if(t==='select'&&tool==='select')t='hand'
   if(t==='more'){
-    showMenu(t,b,head('Ещё инструменты')+['mind','table','card','emoji','group','lasso','laser'].map(k=>row('extra:'+k,k,extras[k])).join('')+'<hr>'+row('project','upload','Открыть файл доски')+row('keys','keyboard','Горячие клавиши','?'))
+    showMenu(t,b,head('Ещё инструменты')+['mind','table','card','emoji','group','lasso','laser'].map(k=>row('extra:'+k,k,extras[k])).join('')+'<hr>'+row('project','upload','Импорт JSON')+row('keys','keyboard','Горячие клавиши','?'))
     return
   }
   setTool(t)
@@ -556,7 +551,7 @@ function positionFormat(){
   if(format.hidden)return
   const r=bounds(list),p=screen(r),x=screen(center(r)).x
   if(p.y>innerHeight||p.x>innerWidth||p.y+r.h*view.z<0||p.x+r.w*view.z<0){format.hidden=true;return}
-  const min=innerWidth>540?86:8
+  const min=innerWidth>580?86:65
   let y=p.y-(list[0].type==='frame'?82:58)
   if(y<76)y=Math.min(innerHeight-110,p.y+r.h*view.z+14)
   format.style.left=clamp(x-format.offsetWidth/2,min,innerWidth-format.offsetWidth-8)+'px'
@@ -629,7 +624,9 @@ function action(code,b){
   hideMenu();hideTip()
   const show=(html,w)=>showMenu(code,keep,html,w)
   switch(a){
-    case 'menu':show(head(title)+row('rename','pen','Переименовать')+row('project','upload','Открыть файл доски')+row('export','download','Экспорт')+'<hr>'+row('grid','grid','Сетка и фон')+row('mini','map','Мини-карта',mini?'✓':'')+row('keys','keyboard','Горячие клавиши','?')+'<hr>'+row('clear','trash','Очистить доску','','danger'));break
+    case 'boards':openLibrary();break
+    case 'newBoard':newBoardForm();break
+    case 'menu':show(head(title)+row('boards','boards','Мои доски')+row('newBoard','plus','Создать доску')+'<hr>'+row('rename','pen','Переименовать')+row('project','upload','Импорт JSON')+row('export','download','Экспорт')+'<hr>'+row('grid','grid','Сетка и фон')+row('mini','map','Мини-карта',mini?'✓':'')+row('keys','keyboard','Горячие клавиши','?')+'<hr>'+row('clear','trash','Очистить доску','','danger'));break
     case 'rename':{
       show(head('Название доски')+'<input type="text" maxlength="100" id="newTitle"><div class="group"><button data-action="saveTitle" class="primary">Готово</button></div>')
       const input=$('newTitle');input.value=title;input.select();input.onkeydown=e=>{if(e.key==='Enter')action('saveTitle',input)};break
@@ -639,7 +636,7 @@ function action(code,b){
     case 'confirmClear':objects=[];selection.clear();commit();fit();break
     case 'search':case 'layers':searchMenu(keep,a==='layers');break
     case 'locate':{const item=objects[+v];setTool('select');select([item]);focusBox(bounds([item]),100,1.4);schedule();break}
-    case 'export':show(head('Экспорт')+row('png','image','Изображение PNG')+row('json','file','Файл доски JSON')+(list.length?row('portion','select','Выделение в PNG'):''));break
+    case 'export':show(head('Экспорт')+row('png','image','Изображение PNG')+row('json','file','Файл доски JSON')+'<hr>'+row('project','upload','Импорт JSON')+(list.length?row('portion','select','Выделение в PNG'):''));break
     case 'png':case 'portion':exportPNG(a==='portion'?list:objects);break
     case 'json':download(new Blob([JSON.stringify(model())],{type:'application/json'}),'json');break
     case 'project':$('project').click();break
@@ -732,7 +729,14 @@ function download(blob,ext){
   link.download=title.replace(/[\\/:*?"<>|]/g,'-')+'.'+ext;link.href=URL.createObjectURL(blob);link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-function exportPNG(list){
+async function exportPNG(list){
+  try{
+    await Promise.all(list.filter(o=>o.type==='image').map(o=>{
+      let image=images.get(o.src)
+      if(!image){image=new Image();images.set(o.src,image);image.src=o.src}
+      return image.decode()
+    }))
+  }catch{toast('Одно из изображений не загрузилось. Проверьте доску перед экспортом.');return}
   const r=bounds(list)||{...world({x:0,y:0}),w:innerWidth/view.z,h:innerHeight/view.z}
   const out=document.createElement('canvas'),z=Math.min(2,6000/(r.w+80),6000/(r.h+80))
   out.width=Math.ceil((r.w+80)*z);out.height=Math.ceil((r.h+80)*z)
@@ -743,6 +747,7 @@ function exportPNG(list){
   out.toBlob(b=>b?download(b,'png'):toast('Ошибка экспорта'))
 }
 async function addImages(files,p=world(mid())){
+  const destination=currentId
   const list=[]
   for(const file of files){
     if(!file.type.startsWith('image/'))continue
@@ -755,20 +760,22 @@ async function addImages(files,p=world(mid())){
       p.x+=36;p.y+=36
     }catch{toast('Не удалось прочитать изображение')}
   }
-  if(list.length)insert(list)
+  if(list.length&&ready&&currentId===destination)insert(list)
 }
-$('project').onchange=async e=>{
+$('project').onchange=e=>{
   const file=e.target.files[0];e.target.value=''
-  if(!file)return
-  try{
-    const data=JSON.parse(await file.text())
-    if(objects.length&&!confirm('Заменить содержимое доски данными из файла?'))return
-    loadModel(data);commit()
-  }catch{toast('Не удалось открыть файл FlyBoard')}
+  if(file)previewImport(file)
 }
 $('media').onchange=e=>{addImages([...e.target.files]);e.target.value=''}
 board.ondragover=e=>e.preventDefault()
-board.ondrop=e=>{e.preventDefault();if(!presenting)addImages(e.dataTransfer.files,world(pos(e)))}
+board.ondrop=e=>{
+  e.preventDefault()
+  if(presenting||gesture)return
+  const files=[...e.dataTransfer.files]
+  const json=files.find(f=>/\.json$/i.test(f.name))
+  if(json)previewImport(json)
+  else addImages(files,world(pos(e)))
+}
 $('map').onclick=e=>{
   const r=$('map').getBoundingClientRect(),{z,dx,dy}=mapView
   view.x=innerWidth/2-((e.clientX-r.left)*384/r.width-dx)*view.z/z
@@ -809,6 +816,7 @@ document.addEventListener('change',e=>{
 const toolButton=t=>tools.querySelector('[data-tool="'+t+'"]')
 function hotkey(a){action(a,document.querySelector('[data-action="'+a+'"]')||$('title'))}
 document.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return
   if(presenting){
     if(e.key==='Escape')stopShow()
     else if(['ArrowRight','ArrowDown','Space','Enter'].includes(e.code))showSlide(1)
@@ -857,7 +865,7 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>{if(e.code==='Space'){space=false;updateTools()}})
 window.addEventListener('blur',()=>{space=false;updateTools()})
-function nativeInput(e){return presenting||editing||e.target.matches('input,textarea,select')}
+function nativeInput(e){return document.querySelector('dialog[open]')||presenting||editing||e.target.matches('input,textarea,select')}
 for(const name of ['copy','cut'])document.addEventListener(name,e=>{
   if(nativeInput(e)||!selection.size)return
   e.preventDefault();copy()
@@ -877,9 +885,11 @@ document.addEventListener('paste',e=>{
   e.preventDefault()
 })
 window.addEventListener('pagehide',()=>{
+  clearTimeout(saveTimer)
   if(presenting)view=presenting.old
   if(editing)finishEdit()
-  if(!gesture)save()
+  if(!gesture&&saveTimer)save()
+  cachePendingWrite()
 })
 window.addEventListener('resize',resize)
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon)
@@ -888,5 +898,5 @@ tools.innerHTML=toolbar.map(entry=>{
   const [k,s,key]=entry
   return '<button class="'+(submenus.includes(k)?'sub':'')+'" data-key="'+key+'" data-tool="'+k+'" aria-label="'+s+'">'+icon(k)+'</button>'
 }).join('')
-resize();updateTools();restore()
-
+resize();updateTools();
+window.addEventListener('DOMContentLoaded',restore)

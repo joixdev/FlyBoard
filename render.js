@@ -21,6 +21,7 @@ const mid = () => ({x:innerWidth/2,y:innerHeight/2})
 let objects=[], selection=new Set(), view={x:0,y:0,z:1}, grid='squares', paper='#fafbfe', snap=false
 let gesture=null, editing=null, presenting=null, laser=[], mini=false, mapView, hover=null
 const images=new Map()
+let laserFrame=0
 
 function segment(p,a,b){
   const u=b.x-a.x,v=b.y-a.y
@@ -251,15 +252,20 @@ function decorate(c){
     laser=laser.filter(p=>performance.now()-p.time<650)
     if(laser.length){
       c.save();c.strokeStyle='#ff2855';c.shadowColor='#ff3e65';c.shadowBlur=6;c.lineWidth=4;c.lineCap='round'
-      poly(c,laser.map(screen));c.stroke();c.restore();requestAnimationFrame(draw)
+      poly(c,laser.map(screen));c.stroke();c.restore()
+      if(!laserFrame)laserFrame=requestAnimationFrame(()=>{laserFrame=0;draw()})
     }
   }
 }
 function render(c,z,dx,dy,output=false){
   c.save();c.translate(dx,dy);c.scale(z,z)
+  const slide=presenting?.slides[presenting.i]
+  if(slide?.type==='frame'){
+    c.beginPath();c.rect(slide.x,slide.y,slide.w,slide.h);c.clip()
+  }
   for(const frame of [true,false]){
     for(const o of objects){
-      if((o.type==='frame')!==frame)continue
+      if((o.type==='frame')!==frame||frame&&slide&&o!==slide)continue
       const r=bounds([o])
       if(!output && (r.x*z+dx>innerWidth+80||r.y*z+dy>innerHeight+80||(r.x+r.w)*z+dx< -80||(r.y+r.h)*z+dy< -80))continue
       paint(c,o,z,output)

@@ -1,5 +1,6 @@
 // All icons use the same 24-unit drawing grid.
 const paths = {
+  boards:'M3 7V5q0-2 2-2h5l2 3h7q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM3 10h18',
   down:'M6 9l6 6 6-6', right:'M9 5l7 7-7 7', left:'M15 5l-7 7 7 7',
   plus:'M5 12h14M12 5v14', minus:'M5 12h14', close:'M6 6l12 12M6 18L18 6',
   check:'M4 12l5 5L20 6', saved:'M7 18H6a4.7 4.7 0 0 1-.7-9.35A7 7 0 0 1 18.8 9 4.5 4.5 0 0 1 18 18h-1M8.5 13l2.4 2.5L16 10.4',
